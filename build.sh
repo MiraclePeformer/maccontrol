@@ -20,11 +20,11 @@ echo "==> Compiling (universal arm64 + x86_64)"
 swiftc -O \
     -target arm64-apple-macos13.0 \
     -o "$BUILD/${APP_NAME}_arm64" \
-    "${SOURCES[@]}" -framework Cocoa
+    "${SOURCES[@]}" -framework Cocoa -framework IOKit
 swiftc -O \
     -target x86_64-apple-macos13.0 \
     -o "$BUILD/${APP_NAME}_x86_64" \
-    "${SOURCES[@]}" -framework Cocoa
+    "${SOURCES[@]}" -framework Cocoa -framework IOKit
 lipo -create -output "$APP/Contents/MacOS/$APP_NAME" \
     "$BUILD/${APP_NAME}_arm64" "$BUILD/${APP_NAME}_x86_64"
 rm -f "$BUILD/${APP_NAME}_arm64" "$BUILD/${APP_NAME}_x86_64"

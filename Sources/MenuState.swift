@@ -1,5 +1,4 @@
 import SwiftUI
-import CoreAudio
 import ServiceManagement
 import ApplicationServices
 
@@ -12,16 +11,14 @@ final class MenuState: ObservableObject {
         var id: CGDirectDisplayID { display.id }
     }
 
-    let audio = AudioController()
+    let thermal = ThermalController()
     let display = DisplayController()
     let jiggler = Jiggler()
     let browser = BrowserController()
 
     @Published var displays: [DisplayItem] = []
-    @Published var volume: Double = 0
-    @Published var muted: Bool = false
-    @Published var devices: [AudioController.Device] = []
-    @Published var currentDeviceID: AudioDeviceID = 0
+    @Published var temperatures = ThermalController.Reading()
+    @Published var thermalState: ProcessInfo.ThermalState = .nominal
     @Published var jigglerRunning = false
     @Published var jigglerInterval: Double = 30
     @Published var launchAtLogin = false
@@ -31,6 +28,9 @@ final class MenuState: ObservableObject {
     /// While the user is dragging a slider we skip polling those values back,
     /// so hardware quantization can't fight the drag.
     private var suppressPollUntil = Date.distantPast
+
+    /// Sensors change slowly; read them less often than the 0.25s live poll.
+    private var nextThermalRead = Date.distantPast
 
     private enum Keys {
         static let enabled = "jiggleEnabled"
@@ -56,23 +56,27 @@ final class MenuState: ObservableObject {
         displays = display.displays().map {
             DisplayItem(display: $0, brightness: display.brightness(for: $0))
         }
-        devices = audio.outputDevices()
         launchAtLogin = SMAppService.mainApp.status == .enabled
         browsers = browser.browsers()
         currentBrowserPath = browser.currentDefaultPath() ?? ""
+        nextThermalRead = .distantPast
         refreshLive()
     }
 
-    /// Cheap refresh on a timer while open: catches keyboard volume/brightness keys.
+    /// Cheap refresh on a timer while open: catches keyboard brightness keys
+    /// and keeps temperatures current.
     func refreshLive() {
         let now = Date()
-        currentDeviceID = audio.currentOutputID()
-        muted = audio.isMuted()
         jigglerRunning = jiggler.isRunning
 
+        if now >= nextThermalRead {
+            nextThermalRead = now.addingTimeInterval(2)
+            let reading = thermal.read()
+            if reading != temperatures { temperatures = reading }
+            thermalState = thermal.thermalState()
+        }
+
         guard now >= suppressPollUntil else { return }
-        let v = audio.volume()
-        if abs(v - volume) > 0.005 { volume = v }
         for i in displays.indices {
             let b = display.brightness(for: displays[i].display)
             if abs(b - displays[i].brightness) > 0.005 { displays[i].brightness = b }
@@ -90,31 +94,6 @@ final class MenuState: ObservableObject {
         noteUserDrag()
         displays[index].brightness = value
         display.setBrightness(value, for: displays[index].display)
-    }
-
-    // MARK: - Audio
-
-    func setVolume(_ value: Double) {
-        noteUserDrag()
-        volume = value
-        audio.setVolume(value)
-        if value > 0 && muted {
-            muted = false
-            audio.setMuted(false)
-        }
-    }
-
-    func toggleMute() {
-        muted.toggle()
-        audio.setMuted(muted)
-    }
-
-    func selectDevice(_ id: AudioDeviceID) {
-        audio.setDefaultOutput(id)
-        currentDeviceID = id
-        // Volume/mute are per-device, so re-read.
-        volume = audio.volume()
-        muted = audio.isMuted()
     }
 
     // MARK: - Jiggler
@@ -223,7 +202,7 @@ final class MenuState: ObservableObject {
         A menu bar control center.
 
         • Displays — brightness per screen (software dimming for external monitors)
-        • Audio — volume, mute, and output device switching
+        • Temperature — CPU, SSD, and battery sensors plus thermal pressure
         • System — default browser
         • Mouse Jiggler — keeps your Mac awake
 

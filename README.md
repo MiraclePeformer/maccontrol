@@ -1,20 +1,20 @@
 # MacControl
 
 A lightweight macOS **menu bar control center**. Click the slider icon in the menu
-bar and a popover gives you quick control over brightness, audio, your default
+bar and a popover gives you quick control over brightness, Mac temperatures, your default
 browser, and a mouse jiggler — all in one place, updating live while it's open.
 
 Native Swift + SwiftUI, no dependencies. Universal binary (Apple Silicon + Intel),
 menu-bar only (no Dock icon).
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="MacControl panel showing Displays, Audio, System, and Mouse Jiggler controls" width="480">
+  <img src="docs/screenshot.png" alt="MacControl panel showing Displays, Temperature, System, and Mouse Jiggler controls" width="480">
 </p>
 
 ## Features
 
 - **Displays** — brightness per screen, including software dimming for external monitors
-- **Audio** — volume, mute, and output-device switching
+- **Temperature** — live CPU, SSD, and battery temperatures plus macOS thermal pressure
 - **System** — set the default browser
 - **Mouse Jiggler** — keeps your Mac awake at a configurable interval (1–3600s)
 - **Launch at login** — optional, via `SMAppService`
@@ -60,7 +60,7 @@ Sources/          Swift source
   main.swift            app delegate, menu bar item, popover
   MenuState.swift       observable state shared with the SwiftUI panel
   PanelView.swift       the SwiftUI control panel
-  AudioController.swift    volume / mute / output device (CoreAudio)
+  ThermalController.swift  temperature sensors (IOHID) + thermal state
   DisplayController.swift  per-display brightness
   BrowserController.swift  default browser
   Jiggler.swift            cursor jiggle loop

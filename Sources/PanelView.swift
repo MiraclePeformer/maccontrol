@@ -22,32 +22,25 @@ struct PanelView: View {
                 Divider()
             }
 
-            sectionHeader("AUDIO")
-            sliderRow(
-                icon: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                title: "Volume",
-                value: Binding(get: { state.volume }, set: { state.setVolume($0) })
-            )
+            sectionHeader("TEMPERATURE")
+            if state.temperatures.cpuAverage == nil && state.temperatures.ssd == nil
+                && state.temperatures.battery == nil {
+                Text("Sensors not available on this Mac")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            } else {
+                temperatureRow(icon: "cpu", title: "CPU",
+                               value: state.temperatures.cpuAverage,
+                               detail: state.temperatures.cpuHottest.map { "max \(Int($0.rounded()))°" })
+                temperatureRow(icon: "internaldrive", title: "SSD", value: state.temperatures.ssd)
+                temperatureRow(icon: "battery.75", title: "Battery", value: state.temperatures.battery)
+            }
             HStack {
-                Button(action: { state.toggleMute() }) {
-                    Label(state.muted ? "Unmute" : "Mute",
-                          systemImage: state.muted ? "speaker.slash" : "speaker")
-                }
+                Text("Thermal Pressure").foregroundColor(.secondary)
                 Spacer()
-                Menu {
-                    ForEach(state.devices, id: \.id) { device in
-                        Button(action: { state.selectDevice(device.id) }) {
-                            if device.id == state.currentDeviceID {
-                                Label(device.name, systemImage: "checkmark")
-                            } else {
-                                Text(device.name)
-                            }
-                        }
-                    }
-                } label: {
-                    Label(currentDeviceName, systemImage: "hifispeaker")
-                }
-                .frame(maxWidth: 150)
+                Text(thermalStateName)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(thermalStateColor)
             }
 
             Divider()
@@ -118,8 +111,32 @@ struct PanelView: View {
         .frame(width: 300)
     }
 
-    private var currentDeviceName: String {
-        state.devices.first { $0.id == state.currentDeviceID }?.name ?? "Output"
+    private var thermalStateName: String {
+        switch state.thermalState {
+        case .nominal: return "Normal"
+        case .fair: return "Fair"
+        case .serious: return "Serious"
+        case .critical: return "Critical"
+        @unknown default: return "Unknown"
+        }
+    }
+
+    private var thermalStateColor: Color {
+        switch state.thermalState {
+        case .nominal: return .green
+        case .fair: return .yellow
+        case .serious: return .orange
+        default: return .red
+        }
+    }
+
+    private func temperatureColor(_ celsius: Double) -> Color {
+        switch celsius {
+        case ..<60: return .green
+        case ..<80: return .yellow
+        case ..<95: return .orange
+        default: return .red
+        }
     }
 
     @ViewBuilder
@@ -128,6 +145,36 @@ struct PanelView: View {
             .font(.system(size: 10, weight: .semibold))
             .foregroundColor(.secondary)
             .kerning(0.5)
+    }
+
+    @ViewBuilder
+    private func temperatureRow(icon: String, title: String, value: Double?, detail: String? = nil) -> some View {
+        if let value {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Image(systemName: icon)
+                        .foregroundColor(.secondary)
+                        .frame(width: 16)
+                    Text(title)
+                        .font(.system(size: 12, weight: .medium))
+                    Spacer()
+                    if let detail {
+                        Text(detail)
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .monospacedDigit()
+                    }
+                    Text("\(Int(value.rounded()))°C")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(temperatureColor(value))
+                        .monospacedDigit()
+                        .frame(minWidth: 40, alignment: .trailing)
+                }
+                ProgressView(value: min(max(value, 0), 110), total: 110)
+                    .tint(temperatureColor(value))
+                    .padding(.leading, 24)
+            }
+        }
     }
 
     @ViewBuilder
